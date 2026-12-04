@@ -30,6 +30,34 @@ Common launch options:
 - `userDataDir` reuses a profile instead of a temp directory
 - `executablePath` points to an existing Chromium binary
 
+## Connect to an existing Chromium browser
+
+Use `chromium.connect()` with a browser-level WebSocket URL (`ws://` or `wss://`). For a local Chromium debugging port, use the `webSocketDebuggerUrl` from `/json/version`. For a hosted browser, use the full CDP URL issued by the host. For example, [Cloudbrowser’s CDP setup](https://cloudbrowser.tv/docs/connections) shows where to get that URL. Keep authenticated URLs out of source code and logs.
+
+```ts
+import { chromium } from "@toolstackhq/cdpwright";
+
+const endpoint = process.env.CDP_WS_URL;
+if (!endpoint) {
+  throw new Error("Set CDP_WS_URL to the browser-level WebSocket URL.");
+}
+
+const browser = await chromium.connect(endpoint);
+try {
+  const tab = (await browser.pages()).find(({ url }) => url === "https://example.com/");
+  if (!tab) {
+    throw new Error("Open the example page in the attached browser first.");
+  }
+
+  const page = await browser.attachPage(tab.targetId);
+  console.log(await page.evaluate(() => document.title));
+} finally {
+  await browser.disconnect();
+}
+```
+
+`browser.pages()` lists the browser’s existing page targets. Pick a target by its known URL before attaching to it. `browser.disconnect()` closes your CDP connection and leaves the browser and its tabs running.
+
 ## Prefer `withBrowser()` for scripts
 
 If you do not need manual lifecycle control, `chromium.withBrowser()` is the cleaner option:
@@ -87,10 +115,10 @@ Supported events:
 
 ## Close
 
-Always close the browser when you manage lifecycle yourself:
+Close Chromium when your script launched it and owns its lifecycle:
 
 ```ts
 await browser.close();
 ```
 
-That shuts down all contexts and Chromium.
+This requests Chromium shutdown and cleans up a process launched by cdpwright. Use `browser.disconnect()` to release a connection to a browser managed by another process or service.
